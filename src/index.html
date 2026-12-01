@@ -156,6 +156,13 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); m
 .hold .h1 .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hold .vl { flex: none; }
 .hold .ln { overflow-wrap: anywhere; }
+.ccard { position: relative; overflow: hidden; }
+.ccard::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--accent); opacity: .85; }
+.ccard.debit::before { background: var(--in); }
+.ccard .digits { font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+.ubar { height: 6px; border-radius: 3px; background: var(--rule); margin-top: 8px; overflow: hidden; }
+.ubar > i { display: block; height: 100%; background: var(--in); border-radius: 3px; }
+.ubar.mid > i { background: #c98a2b; } .ubar.high > i { background: var(--out); }
 .hold .val { font-family: var(--serif); font-size: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
 .hold .vl { font-size: 11px; color: var(--ink-3); text-align: right; margin-top: -2px; }
 .hold .ln { font-size: 13px; color: var(--ink-2); margin-top: 4px; line-height: 1.45; }
@@ -432,6 +439,33 @@ nav.tabs button.on { color: var(--accent); }
   <div class="btns"><button class="btn danger block hidden" id="hDelete">Delete this item</button></div>
 </div>
 
+<!-- credit / debit card editor -->
+<div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true">
+  <div class="grab"></div>
+  <h2 id="cHead">New card</h2>
+  <div class="typeseg" id="cKind"><button data-k="Credit card" class="out on">Credit card</button><button data-k="Debit card" class="in">Debit card</button></div>
+  <p class="warn">Only the last 4 digits are kept. Never store the full card number, CVV or PIN here.</p>
+  <div class="row2">
+    <div><label class="f" for="cBank">Bank</label><input class="t" id="cBank" autocomplete="off" placeholder="e.g. Federal Bank"></div>
+    <div><label class="f" for="cName">Card name</label><input class="t" id="cName" autocomplete="off" placeholder="e.g. Signet, Millennia"></div>
+  </div>
+  <div class="row2">
+    <div><label class="f" for="cLast">Last 4 digits</label><input class="t num" id="cLast" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="4" placeholder="1234"></div>
+    <div><label class="f" for="cExp">Valid till</label><input class="t" id="cExp" type="month"></div>
+  </div>
+  <div class="row2" id="cCreditOnly">
+    <div><label class="f" for="cLimit">Credit limit &#8377;</label><input class="t" id="cLimit" type="number" inputmode="decimal" step="0.01"></div>
+    <div><label class="f" for="cOut">Outstanding now &#8377;</label><input class="t" id="cOut" type="number" inputmode="decimal" step="0.01"></div>
+  </div>
+  <p class="hint" id="cAvail"></p>
+  <label class="f" for="cNotes">Notes</label>
+  <textarea class="t" id="cNotes" style="min-height:60px" placeholder="Linked account, rewards, customer care number"></textarea>
+  <label class="checkline remindline"><input type="checkbox" id="cAlert" checked> <span>Remind me from a week before the card expires<small class="rhint"></small></span></label>
+  <label class="checkline"><input type="checkbox" id="cClosed"> This card is closed or cancelled</label>
+  <div class="btns"><button class="btn primary" id="cSave">Save</button><button class="btn" data-close>Cancel</button><button class="btn hidden" id="cShare" data-share="card">Share</button></div>
+  <div class="btns"><button class="btn danger block hidden" id="cDelete">Delete this card</button></div>
+</div>
+
 <!-- bank / demat account editor -->
 <div class="sheet hidden" id="acctSheet" role="dialog" aria-modal="true">
   <div class="grab"></div>
@@ -552,8 +586,9 @@ nav.tabs button.on { color: var(--accent); }
     Object.assign({ t: 'Home loan' }, LOAN), Object.assign({ t: 'Vehicle loan' }, LOAN), Object.assign({ t: 'Personal loan' }, LOAN),
     Object.assign({ t: 'Gold loan' }, LOAN), Object.assign({ t: 'Education loan' }, LOAN),
     { t: 'Chitty (prized)', side: 'liability', amt: 'Chit value (sala)', cur: 'Instalments still to pay', inst: 'Instalment', end: 'Last instalment', pay: { cat: 'Chitty', d: -1 } },
-    { t: 'Credit card', side: 'liability', amt: 'Credit limit', cur: 'Outstanding now', inst: 'Bill amount', pay: { cat: 'Credit Card Bill', d: -1 } },
+    { t: 'Credit card', side: 'liability', amt: 'Credit limit', cur: 'Outstanding now', end: 'Valid till', card: 1 },
     { t: 'Money borrowed', side: 'liability', amt: 'Amount borrowed', cur: 'Still to give', inst: 'Repayment', fb: 1, end: 'To repay by', party: 'Person', pay: { cat: 'Loan Repayment', d: -1 } },
+    { t: 'Debit card', side: 'asset', amt: 'Limit', cur: 'Balance', end: 'Valid till', card: 1 },
     { t: 'Other liability', side: 'liability', amt: 'Original amount', cur: 'Outstanding now', inst: 'Instalment', fb: 1, pay: { cat: 'Others', d: -1 } }
   ];
   var TYPE = {}; TYPES.forEach(function (x) { TYPE[x.t] = x; });
@@ -1222,7 +1257,7 @@ nav.tabs button.on { color: var(--accent); }
     (D.holdings || []).forEach(function (h) {
       if (h.status === 'closed' || h.alert === 'off') return;
       add('holding', h, 'Due', h.nextDue, num(h.installment));
-      if (h.end && h.end !== h.nextDue) add('holding', h, typeOf(h).end ? (h.side === 'liability' ? 'Ends' : 'Matures') : 'Ends', h.end, null);
+      if (h.end && h.end !== h.nextDue) add('holding', h, isCard(h) ? 'Expires' : h.side === 'liability' ? 'Ends' : 'Matures', h.end, null);
     });
     (D.notes || []).forEach(function (n) { if (n.alert !== 'off') add('note', n, 'Reminder', n.remind, num(n.amount)); });
     return out.sort(function (a, b) { return a.d - b.d; });
@@ -1241,6 +1276,15 @@ nav.tabs button.on { color: var(--accent); }
   function shareData(kind, x) {
     var rows = [], add = function (k, v) { if (v !== undefined && v !== null && String(v).trim() !== '') rows.push([k, String(v)]); };
     var d = { rows: rows, title: '', sub: '', amount: null, amtLabel: '', tone: '' };
+    if (kind === 'holding' && isCard(x)) {
+      var cr = x.type === 'Credit card';
+      d.title = x.name; d.sub = x.type + (x.status === 'closed' ? ' \u00b7 closed' : '');
+      if (cr && num(x.current) !== null) { d.amount = num(x.current); d.amtLabel = 'Outstanding'; d.tone = 'out'; }
+      add('Bank', x.party); add('Card ending', x.ref ? '\u2022\u2022\u2022\u2022 ' + x.ref : '');
+      if (x.end) add('Valid till', expiryText(x.end));
+      if (cr && num(x.amount)) { add('Credit limit', money(x.amount)); add('Available', money(Math.max(num(x.amount) - (num(x.current) || 0), 0))); }
+      return d;
+    }
     if (kind === 'holding') {
       var T = typeOf(x), coverOnly = x.type === 'Insurance' && num(x.current) === null && num(x.amount) !== null;
       d.title = x.name; d.sub = x.type + (x.status === 'closed' ? ' \u00b7 closed' : '');
@@ -1354,7 +1398,8 @@ nav.tabs button.on { color: var(--accent); }
   }
   document.querySelectorAll('[data-share]').forEach(function (b) {
     b.onclick = function () {
-      var k = b.dataset.share, it = k === 'holding' ? ui.hold : k === 'note' ? ui.note : k === 'account' ? ui.acct : ui.editing;
+      var k = b.dataset.share; if (k === 'card') k = 'holding';
+      var it = k === 'holding' ? ui.hold : k === 'note' ? ui.note : k === 'account' ? ui.acct : ui.editing;
       if (!it) return;
       openShare(k, it);
     };
@@ -1447,11 +1492,64 @@ nav.tabs button.on { color: var(--accent); }
     else window.prompt('Copy:', text);
   }
 
+  function isCard(h) { return !!typeOf(h).card; }
+  function expiryMonth(end) { return end ? String(end).slice(0, 7) : ''; }
+  function expiryText(end) { var m = /^(\d{4})-(\d{2})/.exec(end || ''); return m ? m[2] + '/' + m[1].slice(2) : ''; }
+  function cardExpired(h) { return !!(h.end && h.end < today()); }
+  function cardsHtml(all) {
+    var cards = all.filter(function (h) { return isCard(h) && (ui.showClosed || h.status !== 'closed'); })
+      .sort(function (a, b) { return (a.status === 'closed') - (b.status === 'closed') || (a.type > b.type ? 1 : a.type < b.type ? -1 : 0) || String(a.party).localeCompare(b.party); });
+    var outTotal = 0;
+    cards.forEach(function (h) { if (h.type === 'Credit card' && h.status !== 'closed') outTotal += num(h.current) || 0; });
+    var html = '<div class="sect"><h2>Cards</h2>' + (outTotal ? '<span class="out">' + whole(outTotal) + ' outstanding</span>' : '') + '<button class="add" id="addCard">+ Add</button></div>';
+    if (!cards.length) return html + '<p class="muted" style="font-size:14px;margin:4px 2px">Add your credit and debit cards to see the total outstanding and the limit available.</p>';
+    return html + '<div class="hold-grid">' + cards.map(function (h) {
+      var credit = h.type === 'Credit card', closed = h.status === 'closed', lim = num(h.amount), out = num(h.current) || 0, bits = [];
+      var who = [h.party, h.ref ? '\u2022\u2022\u2022\u2022 ' + h.ref : ''].filter(Boolean).join(' \u00b7 ');
+      if (credit && lim) bits.push('limit ' + whole(lim) + ' \u00b7 available <b class="in">' + whole(Math.max(lim - out, 0)) + '</b>');
+      if (h.end) bits.push(cardExpired(h) ? '<span class="out">expired ' + expiryText(h.end) + '</span>' : 'valid till ' + expiryText(h.end));
+      var pct = credit && lim ? Math.min(100, Math.round(out / lim * 100)) : null;
+      return '<button class="hold ccard' + (credit ? '' : ' debit') + (closed ? ' closed' : '') + '" data-cid="' + esc(h.id) + '">' +
+        '<div class="h1"><span class="nm">' + esc(h.name) + '</span>' + (credit ? '<span class="val out">' + whole(out) + '</span>' : '') + '</div>' +
+        '<div class="h1"><span class="meta digits" style="margin:0"><span class="tag">' + esc(h.type) + '</span>' + esc(who) + (closed ? ' \u00b7 closed' : '') + '</span>' +
+        (credit ? '<span class="vl">Outstanding</span>' : '') + '</div>' +
+        (bits.length ? '<div class="ln">' + bits.join(' \u00b7 ') + '</div>' : '') +
+        (pct !== null ? '<div class="ubar' + (pct >= 70 ? ' high' : pct >= 30 ? ' mid' : '') + '" title="' + pct + '% used"><i style="width:' + pct + '%"></i></div>' : '') +
+        '</button>';
+    }).join('') + '</div>';
+  }
+  function setCardKind(k) {
+    ui.cardKind = k;
+    document.querySelectorAll('#cKind button').forEach(function (b) { b.classList.toggle('on', b.dataset.k === k); });
+    $('cCreditOnly').classList.toggle('hidden', k !== 'Credit card');
+    cardAvail();
+  }
+  function cardAvail() {
+    var lim = parseFloat($('cLimit').value), out = parseFloat($('cOut').value) || 0;
+    $('cAvail').textContent = ui.cardKind === 'Credit card' && lim > 0 ? 'Available limit: ' + money(Math.max(lim - out, 0)) + ' (' + Math.round(Math.min(out / lim, 1) * 100) + '% used)' : '';
+  }
+  function openCard(h) {
+    ui.hold = h || null;
+    var x = h || { type: 'Credit card' };
+    $('cHead').textContent = h ? 'Edit card' : 'New card';
+    setCardKind(x.type === 'Debit card' ? 'Debit card' : 'Credit card');
+    $('cBank').value = x.party || ''; $('cName').value = x.name && x.name !== x.party ? x.name : '';
+    $('cLast').value = String(x.ref || '').replace(/\D/g, '').slice(-4);
+    $('cExp').value = expiryMonth(x.end);
+    $('cLimit').value = num(x.amount) !== null ? x.amount : ''; $('cOut').value = num(x.current) !== null ? x.current : '';
+    $('cNotes').value = x.notes || '';
+    $('cAlert').checked = x.alert !== 'off'; $('cClosed').checked = x.status === 'closed';
+    $('cDelete').classList.toggle('hidden', !h); $('cShare').classList.toggle('hidden', !h);
+    remindHint(); cardAvail();
+    openModal('cardSheet');
+    if (!h) setTimeout(function () { $('cBank').focus(); }, 280);
+  }
+
   function renderAssets() {
     var el = $('tab-assets'), all = D.holdings.slice();
     if (!all.length && !(D.accounts || []).length) {
       el.innerHTML = '<div class="empty">Keep track of what you own and what you owe.<small>Add insurance policies, chitties, deposits, gold, loans, credit cards and money lent or borrowed. Each one can show its next due date, and recording a payment adds it to your diary.</small></div>' +
-        '<div class="btns" style="max-width:360px;margin:0 auto"><button class="btn primary block" id="firstHold">Add your first item</button></div>' + accountsHtml();
+        '<div class="btns" style="max-width:360px;margin:0 auto"><button class="btn primary block" id="firstHold">Add your first item</button></div>' + cardsHtml(all) + accountsHtml();
       return;
     }
     var active = all.filter(function (h) { return h.status !== 'closed'; });
@@ -1484,13 +1582,15 @@ nav.tabs button.on { color: var(--accent); }
           '<span class="w' + (d < 0 ? ' late' : '') + '">' + dmy(h.nextDue) + ' · ' + w + '</span></button>';
       }).join('') + '</div>';
     }
+    var oweHold = 0;
+    active.forEach(function (h) { if (h.side === 'liability' && !isCard(h)) oweHold += holdValue(h); });
     function section(side, title, total) {
-      var items = all.filter(function (h) { return h.side === side && (ui.showClosed || h.status !== 'closed'); })
+      var items = all.filter(function (h) { return h.side === side && !isCard(h) && (ui.showClosed || h.status !== 'closed'); })
         .sort(function (a, b) { return (a.status === 'closed') - (b.status === 'closed') || TYPES.indexOf(typeOf(a)) - TYPES.indexOf(typeOf(b)) || String(a.name).localeCompare(b.name); });
       return '<div class="sect"><h2>' + title + '</h2><span class="' + (side === 'asset' ? 'in' : 'out') + '">' + whole(total) + '</span></div>' +
         (items.length ? '<div class="hold-grid">' + items.map(holdCard).join('') + '</div>' : '<p class="muted" style="font-size:14px;margin:4px 2px">Nothing recorded yet.</p>');
     }
-    html += section('asset', 'I own · to receive', ownHold) + section('liability', 'I owe · to give', owe);
+    html += section('asset', 'I own · to receive', ownHold) + section('liability', 'I owe · to give', oweHold) + cardsHtml(all);
     var closedCount = all.length - active.length;
     if (closedCount) html += '<button class="linkbtn" id="toggleClosed">' + (ui.showClosed ? 'Hide' : 'Show') + ' ' + closedCount + ' closed item' + (closedCount > 1 ? 's' : '') + '</button>';
     el.innerHTML = html + accountsHtml();
@@ -1590,7 +1690,7 @@ nav.tabs button.on { color: var(--accent); }
   /* ---------- asset / liability editor ---------- */
   function typeSelectHtml(current) {
     function group(side, label) {
-      return '<optgroup label="' + label + '">' + TYPES.filter(function (x) { return x.side === side; })
+      return '<optgroup label="' + label + '">' + TYPES.filter(function (x) { return x.side === side && !x.card; })
         .map(function (x) { return '<option' + (x.t === current ? ' selected' : '') + '>' + esc(x.t) + '</option>'; }).join('') + '</optgroup>';
     }
     var extra = current && !TYPE[current] ? '<option selected>' + esc(current) + '</option>' : '';
@@ -1720,7 +1820,7 @@ nav.tabs button.on { color: var(--accent); }
       if (e && e._pending) { toast('Still saving this one. Please try again in a moment.'); return; }
       if (e) openEntry(e, 'entry'); return;
     }
-    if ((x = t.closest('[data-hid]'))) { var h = D.holdings.find(function (i) { return i.id === x.dataset.hid; }); if (h) openHolding(h, !!x.dataset.pay); return; }
+    if ((x = t.closest('[data-hid]'))) { var h = D.holdings.find(function (i) { return i.id === x.dataset.hid; }); if (h) { if (isCard(h)) openCard(h); else openHolding(h, !!x.dataset.pay); } return; }
     if (t.id === 'addSel') {
       var items = Object.keys(ui.sel).map(function (id) {
         var it = D.inbox.find(function (i) { return i.id === id; }), lc = it ? learnedFor(it) : '';
@@ -1739,6 +1839,8 @@ nav.tabs button.on { color: var(--accent); }
       return;
     }
     if (t.id === 'toggleClosed') { ui.showClosed = !ui.showClosed; renderAssets(); return; }
+    if (t.id === 'addCard') { openCard(null); return; }
+    if ((x = t.closest('[data-cid]'))) { var cd = D.holdings.find(function (i) { return i.id === x.dataset.cid; }); if (cd) openCard(cd); return; }
     if (t.id === 'addAcct') {
       if (remote() && D.accountsOk === false) { toast('This needs the service update first.'); return; }
       openAcct(null); return;
@@ -1841,6 +1943,36 @@ nav.tabs button.on { color: var(--accent); }
     if (!a.institution && !a.name) { toast('Please enter the bank or broker name.'); $('aInst').focus(); return; }
     if (ui.acct) a.id = ui.acct.id;
     busy(this, fast('save', { kind: 'account', item: a })).then(function () { closeModal(); toast('Saved'); }).catch(function () {});
+  };
+  $('cKind').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) setCardKind(b.dataset.k); });
+  $('cLimit').oninput = cardAvail; $('cOut').oninput = cardAvail;
+  $('cLast').oninput = function () { var v = this.value.replace(/\D/g, ''); if (v.length > 4) v = v.slice(-4); if (v !== this.value) this.value = v; };
+  $('cLast').addEventListener('paste', function (ev) {
+    // A full number pasted here is cut to its last 4 digits before it is ever saved.
+    var txt = (ev.clipboardData || window.clipboardData).getData('text') || '', d = txt.replace(/\D/g, '');
+    if (d.length > 4) { ev.preventDefault(); this.value = d.slice(-4); toast('Only the last 4 digits are kept.'); }
+  });
+  $('cSave').onclick = function () {
+    var kind = ui.cardKind, bank = $('cBank').value.trim(), name = $('cName').value.trim(), last = $('cLast').value.replace(/\D/g, '').slice(-4);
+    var notes = $('cNotes').value.trim(), exp = $('cExp').value;
+    if (!bank && !name) { toast('Please enter the bank or card name.'); $('cBank').focus(); return; }
+    if (/\d[\d\s-]{10,}\d/.test(notes) && /(\d[\s-]?){12,}/.test(notes)) { toast('Please remove the card number from the notes. Only the last 4 digits are kept.'); return; }
+    if (/\b(cvv|cvc|pin|otp)\b\s*[:=-]?\s*\d/i.test(notes)) { toast('Please do not keep the CVV, PIN or OTP in the notes.'); return; }
+    var end = '';
+    if (/^\d{4}-\d{2}$/.test(exp)) { var y = +exp.slice(0, 4), m = +exp.slice(5, 7); end = exp + '-' + String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0'); }
+    var o = Object.assign({}, ui.hold || {}, {
+      side: kind === 'Credit card' ? 'liability' : 'asset', type: kind, party: bank, name: name || (bank + ' ' + (kind === 'Credit card' ? 'credit card' : 'debit card')),
+      ref: last, end: end, notes: notes, status: $('cClosed').checked ? 'closed' : 'active',
+      amount: kind === 'Credit card' && $('cLimit').value !== '' ? Number($('cLimit').value) : '',
+      current: kind === 'Credit card' && $('cOut').value !== '' ? Number($('cOut').value) : ''
+    });
+    if (alertOk()) o.alert = $('cAlert').checked ? '' : 'off';
+    ['created', 'updated'].forEach(function (k) { delete o[k]; });
+    busy(this, fast('save', { kind: 'holding', item: o })).then(function () { closeModal(); toast('Saved'); }).catch(function () {});
+  };
+  $('cDelete').onclick = function () {
+    if (!ui.hold || !confirm('Delete this card? This cannot be undone.')) return;
+    busy(this, fast('delete', { kind: 'holding', id: ui.hold.id })).then(function () { closeModal(); toast('Deleted'); }).catch(function () {});
   };
   $('aDelete').onclick = function () {
     if (!ui.acct || !confirm('Delete this account record? This cannot be undone.')) return;

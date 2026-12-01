@@ -120,7 +120,8 @@ function dueReminders_(day) {
   readAll_('holding').forEach(function (h) {
     if (h.status === 'closed' || h.alert === 'off') return;
     add('holding', h, 'Due', h.nextDue, toNum_(h.installment));
-    if (h.end && h.end !== h.nextDue) add('holding', h, h.side === 'liability' ? 'Ends' : 'Matures', h.end, toNum_(h.current) || toNum_(h.amount));
+    var card = /card$/i.test(String(h.type || ''));
+    if (h.end && h.end !== h.nextDue) add('holding', h, card ? 'Expires' : h.side === 'liability' ? 'Ends' : 'Matures', h.end, card ? null : toNum_(h.current) || toNum_(h.amount));
   });
   readAll_('note').forEach(function (n) {
     if (n.alert === 'off') return;
