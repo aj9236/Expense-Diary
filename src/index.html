@@ -163,6 +163,12 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); m
 .ubar { height: 6px; border-radius: 3px; background: var(--rule); margin-top: 8px; overflow: hidden; }
 .ubar > i { display: block; height: 100%; background: var(--in); border-radius: 3px; }
 .ubar.mid > i { background: #c98a2b; } .ubar.high > i { background: var(--out); }
+.hgroup { grid-column: 1 / -1; }
+.hold.grp .nm::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: translateY(-3px) rotate(45deg); transition: transform .2s; }
+.hgroup.open > .hold.grp .nm::after { transform: translateY(1px) rotate(-135deg); }
+.hgroup.open > .hold.grp { border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
+.hgroup .count { display: inline-block; min-width: 22px; padding: 0 6px; margin-left: 6px; border-radius: 11px; background: var(--rule); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: center; vertical-align: 2px; }
+.hgroup .sub { margin: 8px 0 4px 14px; padding-left: 10px; border-left: 2px solid var(--rule); }
 .hold .val { font-family: var(--serif); font-size: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
 .hold .vl { font-size: 11px; color: var(--ink-3); text-align: right; margin-top: -2px; }
 .hold .ln { font-size: 13px; color: var(--ink-2); margin-top: 4px; line-height: 1.45; }
@@ -1503,7 +1509,9 @@ nav.tabs button.on { color: var(--accent); }
     cards.forEach(function (h) { if (h.type === 'Credit card' && h.status !== 'closed') outTotal += num(h.current) || 0; });
     var html = '<div class="sect"><h2>Cards</h2>' + (outTotal ? '<span class="out">' + whole(outTotal) + ' outstanding</span>' : '') + '<button class="add" id="addCard">+ Add</button></div>';
     if (!cards.length) return html + '<p class="muted" style="font-size:14px;margin:4px 2px">Add your credit and debit cards to see the total outstanding and the limit available.</p>';
-    return html + '<div class="hold-grid">' + cards.map(function (h) {
+    return html + '<div class="hold-grid">' + grouped(cards, cardTile, 'card') + '</div>';
+  }
+  function cardTile(h) {
       var credit = h.type === 'Credit card', closed = h.status === 'closed', lim = num(h.amount), out = num(h.current) || 0, bits = [];
       var who = [h.party, h.ref ? '\u2022\u2022\u2022\u2022 ' + h.ref : ''].filter(Boolean).join(' \u00b7 ');
       if (credit && lim) bits.push('limit ' + whole(lim) + ' \u00b7 available <b class="in">' + whole(Math.max(lim - out, 0)) + '</b>');
@@ -1516,7 +1524,44 @@ nav.tabs button.on { color: var(--accent); }
         (bits.length ? '<div class="ln">' + bits.join(' \u00b7 ') + '</div>' : '') +
         (pct !== null ? '<div class="ubar' + (pct >= 70 ? ' high' : pct >= 30 ? ' mid' : '') + '" title="' + pct + '% used"><i style="width:' + pct + '%"></i></div>' : '') +
         '</button>';
-    }).join('') + '</div>';
+  }
+  /* Items of the same type (two or more) fold into one row with a count and total; tapping it opens the list. */
+  var openGroups = load('ed.openGroups', {});
+  var PLURAL = { 'Insurance': 'Insurance policies', 'Gold': 'Gold', 'Money lent': 'Money lent', 'Money borrowed': 'Money borrowed',
+    'Mutual Fund / Shares': 'Mutual funds / shares', 'PF / PPF / NPS': 'PF / PPF / NPS', 'Property / Vehicle': 'Property / vehicles', 'Bank / Savings': 'Bank / savings' };
+  function plural(t) { return PLURAL[t] || (/y$/.test(t) ? t.replace(/y$/, 'ies') : /s$/.test(t) ? t : t + 's').replace(/^Chittys/, 'Chitties'); }
+  function grouped(items, tile, prefix) {
+    var order = [], byType = {};
+    items.forEach(function (h) { if (!byType[h.type]) { byType[h.type] = []; order.push(h.type); } byType[h.type].push(h); });
+    return order.map(function (t) {
+      var list = byType[t];
+      if (list.length < 2) return tile(list[0]);
+      var key = prefix + '|' + t, open = !!openGroups[key], act = list.filter(function (h) { return h.status !== 'closed'; });
+      var T = typeOf(list[0]), liab = list[0].side === 'liability', card = isCard(list[0]), total = 0, cover = 0, lim = 0;
+      act.forEach(function (h) {
+        if (card) { total += num(h.current) || 0; lim += num(h.amount) || 0; }
+        else if (h.type === 'Insurance' && num(h.current) === null) cover += num(h.amount) || 0;
+        else total += holdValue(h);
+      });
+      var parties = [], seen = {};
+      list.forEach(function (h) { var p = String(h.party || '').trim(); if (p && !seen[p.toLowerCase()]) { seen[p.toLowerCase()] = 1; parties.push(p); } });
+      var next = act.filter(function (h) { return h.nextDue; }).sort(function (a, b) { return a.nextDue.localeCompare(b.nextDue); })[0];
+      var bits = [];
+      if (next) { var dd = daysFromToday(next.nextDue); bits.push('<span class="' + (dd < 0 ? 'out' : '') + '">next due ' + dmy(next.nextDue) + (dd < 0 ? ' (overdue)' : '') + (next.party ? ' \u00b7 ' + esc(next.party) : '') + '</span>'); }
+      if (card && lim) bits.push('limit ' + whole(lim) + ' \u00b7 available <b class="in">' + whole(Math.max(lim - total, 0)) + '</b>');
+      if (cover && total) bits.push('cover ' + money(cover));
+      var showVal = card ? list[0].type === 'Credit card' : true, valNum = total || (cover && !total ? cover : 0);
+      var label = card ? (list[0].type === 'Credit card' ? 'Outstanding' : '') : total ? 'Total' : cover ? 'Total cover' : 'Total';
+      var closedN = list.length - act.length;
+      return '<div class="hgroup' + (open ? ' open' : '') + '">' +
+        '<button class="hold grp' + (card ? ' ccard' + (list[0].type === 'Credit card' ? '' : ' debit') : '') + '" data-grp="' + esc(key) + '" aria-expanded="' + open + '">' +
+        '<div class="h1"><span class="nm">' + esc(plural(t)) + '<span class="count">' + list.length + '</span></span>' +
+        (showVal ? '<span class="val ' + (cover && !total ? '' : liab ? 'out' : 'in') + '">' + whole(valNum) + '</span>' : '') + '</div>' +
+        '<div class="h1"><span class="meta" style="margin:0">' + esc(parties.join(', ')) + (closedN ? ' \u00b7 ' + closedN + ' closed' : '') + '</span>' +
+        (showVal ? '<span class="vl">' + label + '</span>' : '') + '</div>' +
+        (bits.length ? '<div class="ln">' + bits.join(' \u00b7 ') + '</div>' : '') + '</button>' +
+        (open ? '<div class="hold-grid sub">' + list.map(tile).join('') + '</div>' : '') + '</div>';
+    }).join('');
   }
   function setCardKind(k) {
     ui.cardKind = k;
@@ -1588,7 +1633,7 @@ nav.tabs button.on { color: var(--accent); }
       var items = all.filter(function (h) { return h.side === side && !isCard(h) && (ui.showClosed || h.status !== 'closed'); })
         .sort(function (a, b) { return (a.status === 'closed') - (b.status === 'closed') || TYPES.indexOf(typeOf(a)) - TYPES.indexOf(typeOf(b)) || String(a.name).localeCompare(b.name); });
       return '<div class="sect"><h2>' + title + '</h2><span class="' + (side === 'asset' ? 'in' : 'out') + '">' + whole(total) + '</span></div>' +
-        (items.length ? '<div class="hold-grid">' + items.map(holdCard).join('') + '</div>' : '<p class="muted" style="font-size:14px;margin:4px 2px">Nothing recorded yet.</p>');
+        (items.length ? '<div class="hold-grid">' + grouped(items, holdCard, side) + '</div>' : '<p class="muted" style="font-size:14px;margin:4px 2px">Nothing recorded yet.</p>');
     }
     html += section('asset', 'I own · to receive', ownHold) + section('liability', 'I owe · to give', oweHold) + cardsHtml(all);
     var closedCount = all.length - active.length;
@@ -1839,6 +1884,10 @@ nav.tabs button.on { color: var(--accent); }
       return;
     }
     if (t.id === 'toggleClosed') { ui.showClosed = !ui.showClosed; renderAssets(); return; }
+    if ((x = t.closest('[data-grp]'))) {
+      var gk = x.dataset.grp; if (openGroups[gk]) delete openGroups[gk]; else openGroups[gk] = 1;
+      store('ed.openGroups', openGroups); renderAssets(); return;
+    }
     if (t.id === 'addCard') { openCard(null); return; }
     if ((x = t.closest('[data-cid]'))) { var cd = D.holdings.find(function (i) { return i.id === x.dataset.cid; }); if (cd) openCard(cd); return; }
     if (t.id === 'addAcct') {
