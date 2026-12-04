@@ -164,6 +164,10 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); m
 .ubar > i { display: block; height: 100%; background: var(--in); border-radius: 3px; }
 .ubar.mid > i { background: #c98a2b; } .ubar.high > i { background: var(--out); }
 .hgroup { grid-column: 1 / -1; }
+.notefind { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.notefind .t { flex: 1; min-width: 0; }
+.notefind .muted { font-size: 13px; white-space: nowrap; }
+.sect.notemonth { margin-top: 18px; }
 .hold.grp .nm::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: translateY(-3px) rotate(45deg); transition: transform .2s; }
 .hgroup.open > .hold.grp .nm::after { transform: translateY(1px) rotate(-135deg); }
 .hgroup.open > .hold.grp { border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
@@ -1318,7 +1322,9 @@ var ExpenseParser = (function () {
   }
   function renderDiary() {
     var el = $('tab-diary');
-    if (ui.diaryKind === 'notes') { $('periodLabel').textContent = ui.view === 'month' ? MONTHS[ui.m] + ' ' + ui.y : String(ui.y); renderNotes(el); }
+    // Notes are one continuous list, so the month bar is only for Money.
+    $('periodBar').classList.toggle('hidden', ui.tab !== 'diary' || ui.diaryKind === 'notes');
+    if (ui.diaryKind === 'notes') renderNotes(el);
     else { renderMoney(el); el.insertAdjacentHTML('afterbegin', dueWeekHtml()); }
     el.insertAdjacentHTML('afterbegin', '<div class="kindseg"><div class="seg" id="kindSeg">' +
       '<button data-kind="money" class="' + (ui.diaryKind === 'money' ? 'on' : '') + '">Money</button>' +
@@ -1394,16 +1400,36 @@ var ExpenseParser = (function () {
           '<span class="w' + (d < 0 ? ' late' : '') + '">' + w + (n.label ? ' \u00b7 ' + esc(n.label) : '') + '</span></button>';
       }).join('') + '</div>';
     }
-    var key = ui.view === 'month' ? ui.y + '-' + pad(ui.m + 1) : String(ui.y);
-    var list = all.filter(function (n) { return String(n.date).slice(0, key.length) === key; });
-    var name = ui.view === 'month' ? MONTHS[ui.m] + ' ' + ui.y : String(ui.y);
-    html += list.length ? noteDaysHtml(list)
-      : '<div class="empty">No notes in ' + name + '.<small>Tap + to write one: a purchase to remember, a trip, an occasion, anything worth keeping.</small></div>';
+    if (!all.length) {
+      el.innerHTML = html + '<div class="empty">No notes yet.<small>Tap + to write one: a purchase to remember, a trip, an occasion, anything worth keeping.</small></div>';
+      return;
+    }
+    html += '<div class="notefind"><input class="t" id="noteFind" type="search" autocomplete="off" placeholder="Find a note: word, label or amount" value="' + esc(ui.noteQ || '') + '">' +
+      '<span class="muted" id="noteCount"></span></div><div id="noteList"></div>';
     el.innerHTML = html;
+    renderNoteList();
   }
+  // All notes, newest first, under month headings; the box above filters them as you type.
+  function renderNoteList() {
+    var q = String(ui.noteQ || '').trim().toLowerCase(), all = notesList();
+    var list = !q ? all : all.filter(function (n) {
+      return [n.title, n.details, n.label, n.amount, dmy(n.date), n.remind ? dmy(n.remind) : ''].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    $('noteCount').textContent = q ? list.length + ' of ' + all.length : all.length + ' note' + (all.length > 1 ? 's' : '');
+    if (!list.length) { $('noteList').innerHTML = '<div class="empty" style="padding-top:18px">No note matches \u201c' + esc(ui.noteQ) + '\u201d.</div>'; return; }
+    var byMonth = {};
+    list.forEach(function (n) { var k = String(n.date).slice(0, 7); (byMonth[k] = byMonth[k] || []).push(n); });
+    $('noteList').innerHTML = Object.keys(byMonth).sort().reverse().map(function (k) {
+      var p = k.split('-');
+      return '<div class="sect notemonth"><h2>' + MONTHS[+p[1] - 1] + ' ' + p[0] + '</h2><span class="muted">' + byMonth[k].length + '</span></div>' + noteDaysHtml(byMonth[k]);
+    }).join('');
+  }
+  document.addEventListener('input', function (ev) {
+    if (ev.target && ev.target.id === 'noteFind') { ui.noteQ = ev.target.value; renderNoteList(); }
+  });
   function openNote(n) {
     ui.note = n || null;
-    var x = n || { date: defaultNewDate(), label: 'Personal' };
+    var x = n || { date: today(), label: 'Personal' };
     $('nHead').textContent = n ? 'Edit note' : 'New note';
     $('nDate').value = x.date || today(); $('nTime').value = x.time || '';
     $('nTitle').value = x.title || ''; $('nDetails').value = x.details || '';
@@ -1892,7 +1918,7 @@ var ExpenseParser = (function () {
     }
     setSync(syncLabel());
     var n = D.inbox.length, b = $('badge'); b.textContent = n; b.classList.toggle('hidden', !n);
-    $('periodBar').classList.toggle('hidden', ui.tab !== 'diary');
+    $('periodBar').classList.toggle('hidden', ui.tab !== 'diary' || ui.diaryKind === 'notes');
     $('pageTitle').textContent = TITLES[ui.tab];
     document.title = TITLES[ui.tab] + ' · Expense Diary';
     Object.keys(TITLES).forEach(function (t) { $('tab-' + t).classList.toggle('hidden', ui.tab !== t); });
