@@ -276,7 +276,8 @@ nav.tabs button.on { color: var(--accent); }
 </header>
 
 <main>
-  <div id="modeNote" class="mode-note hidden">Not yet connected to your Google Sheet, so entries are kept in this browser only. Open Settings to connect.</div>
+  <div id="modeNote" class="mode-note hidden"><span id="modeText">Not yet connected to your Google Sheet, so entries are kept in this browser only. Open Settings to connect.</span>
+    <button class="btn primary block hidden" id="pasteSetup" style="margin-top:10px">Paste setup link</button></div>
 
   <section id="tab-confirm">
     <div id="confirmList"></div>
@@ -315,6 +316,7 @@ nav.tabs button.on { color: var(--accent); }
     <div class="card">
       <h3>Google Sheet connection</h3>
       <p>Paste the Web app URL and access key from your Apps Script setup. Once connected, your entries, assets and liabilities are kept in the Sheet and are the same on your iPhone and your MacBook.</p>
+      <div class="btns"><button class="btn block" id="pasteSetup2">Paste setup link</button></div>
       <label class="f" for="cfgUrl">Web app URL</label>
       <input class="t" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" autocapitalize="off" spellcheck="false">
       <label class="f" for="cfgToken">Access key</label>
@@ -1671,6 +1673,16 @@ nav.tabs button.on { color: var(--accent); }
   var TITLES = { confirm: 'To confirm', diary: 'Diary', search: 'Search', assets: 'Assets & Liabilities', settings: 'Settings' };
   function render() {
     $('modeNote').classList.toggle('hidden', remote());
+    if (!remote()) {
+      // On an iPhone, the app must be on the Home Screen before connecting: Safari and the Home Screen keep separate settings.
+      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      var inSafari = ios && !standalone;
+      $('modeText').innerHTML = inSafari
+        ? '<b>First, add this app to your Home Screen:</b> tap the Share button <span aria-hidden="true">&#x2191;</span> below, then <b>Add to Home Screen</b>. Then open Expense Diary from its new icon to connect it.'
+        : 'Not yet connected to your Google Sheet, so entries are kept on this device only. If you have copied your setup link, tap the button below.';
+      $('pasteSetup').classList.toggle('hidden', inSafari);
+    }
     $('uploadLocal').classList.toggle('hidden', !(remote() && hasLocalData()));
     var needsUpdate = remote() && (D.notesOk === false || D.accountsOk === false || D.remindOk === false);
     $('updateCard').classList.toggle('hidden', !needsUpdate);
@@ -2137,6 +2149,18 @@ nav.tabs button.on { color: var(--accent); }
       store('ed.config', cfg); syncAndroidConfig(); apply(j); flushAndroid(); toast('Connected to your Google Sheet');
     }).catch(function () { cfg = prev; });
   };
+  // Reads the setup link the person copied from their service's connect page, and connects in one tap.
+  function pasteSetup() {
+    function manual() { go('settings'); setTimeout(function () { $('cfgUrl').focus(); }, 200); toast('Paste the setup link into Web app URL, then tap Save and connect.'); }
+    if (!(navigator.clipboard && navigator.clipboard.readText)) { manual(); return; }
+    navigator.clipboard.readText().then(function (t) {
+      t = String(t || '').trim();
+      if (t.indexOf('#setup=') < 0 && !/^https:\/\/script\.google\.com\//.test(t)) { toast('The copied text is not a setup link. On your connect page, press and hold the link and choose Copy Link.'); return; }
+      $('cfgUrl').value = t; if (t.indexOf('#setup=') < 0) { manual(); return; }
+      $('saveCfg').click();
+    }, manual);
+  }
+  $('pasteSetup').onclick = pasteSetup; $('pasteSetup2').onclick = pasteSetup;
   $('uploadLocal').onclick = function () {
     var d = load('ed2.local', emptyData()), ops = [];
     d.entries.forEach(function (e) { var c = Object.assign({}, e); delete c.id; ops.push({ action: 'save', kind: 'entry', item: c }); });

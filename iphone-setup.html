@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Set up Expense Diary on iPhone</title>
+<style>
+:root { --paper:#f5efe3; --page:#fffaf0; --ink:#2a2620; --ink-2:#6d6558; --rule:#e6dccb; --accent:#8c3b2b; --accent-ink:#fffaf0; }
+@media (prefers-color-scheme: dark) { :root { --paper:#1c1813; --page:#26211a; --ink:#f1e9da; --ink-2:#b9ae9b; --rule:#3a3329; --accent:#e09a7f; --accent-ink:#1c1813; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font-family:-apple-system,Roboto,"Segoe UI",sans-serif; line-height:1.55; }
+main { max-width:640px; margin:0 auto; padding:24px 16px 48px; }
+h1 { font-family:Georgia,serif; font-size:26px; margin:0 0 6px; }
+.lead { color:var(--ink-2); margin:0 0 20px; }
+.step { background:var(--page); border-radius:14px; padding:14px 16px 12px 56px; margin:0 0 12px; position:relative; box-shadow:0 1px 2px rgba(60,40,20,.08),0 6px 20px rgba(60,40,20,.06); }
+.step b.n { position:absolute; left:14px; top:14px; width:30px; height:30px; border-radius:15px; background:var(--accent); color:var(--accent-ink); display:flex; align-items:center; justify-content:center; font-family:Georgia,serif; }
+.step h2 { font-size:17px; margin:2px 0 6px; }
+.step p { margin:0 0 8px; }
+.btn { display:inline-block; background:var(--accent); color:var(--accent-ink); padding:12px 18px; border-radius:11px; text-decoration:none; font-weight:600; margin:4px 0 8px; }
+code { background:var(--paper); border:1px solid var(--rule); border-radius:6px; padding:1px 6px; font-size:14px; }
+.note { font-size:14px; color:var(--ink-2); }
+input.t { width:100%; font:inherit; font-size:16px; padding:11px 12px; border:1px solid var(--rule); border-radius:10px; background:var(--paper); color:var(--ink); margin:4px 0 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Expense Diary on your iPhone</h1>
+  <p class="lead">Your records are kept in your own Google account; only you can see them. This takes about ten minutes, once. Steps 1 to 3 are easiest on a laptop; steps 4 and 5 are done on the iPhone.</p>
+
+  <div class="step"><b class="n">1</b>
+    <h2>Make your own copy of the service</h2>
+    <a class="btn" href="https://script.google.com/home/projects/1yIICWvcIU4iwv29RrPUJtFHKFsjPp_lW3qQ4TDwvC5Hm6orKeY-jXY5e" target="_blank" rel="noopener">Open the service</a>
+    <p>Sign in with your Google account, then tap <b>Make a copy</b> (two overlapping pages, top right of the &ldquo;Project Details&rdquo; page). Your own copy opens.</p>
+    <p class="note">On the iPhone, first tap <b>aA</b> in Safari's address bar and choose <b>Request Desktop Website</b>.</p>
+  </div>
+
+  <div class="step"><b class="n">2</b>
+    <h2>Run setup and allow access</h2>
+    <p>In your copy, make sure <code>setup</code> is chosen next to <b>Run</b>, then tap <b>Run</b>. Tap <b>Review permissions</b> and choose your account; then <b>Advanced</b>, <b>Go to &hellip; (unsafe)</b>, tick <b>Select all</b> and <b>Continue</b>. It is &ldquo;unverified&rdquo; only because it is your own private copy.</p>
+  </div>
+
+  <div class="step"><b class="n">3</b>
+    <h2>Publish it</h2>
+    <p>Tap <b>Deploy</b> &rarr; <b>New deployment</b> &rarr; gear icon &rarr; <b>Web app</b>. Set <b>Who has access</b> to <b>Anyone</b> and tap <b>Deploy</b>. Copy the <b>Web app URL</b> and send it to your iPhone (for example in a message to yourself).</p>
+  </div>
+
+  <div class="step"><b class="n">4</b>
+    <h2>Put the app on your Home Screen</h2>
+    <a class="btn" href="https://aj9236.github.io/Expense-Diary/">Open Expense Diary</a>
+    <p>In Safari, tap the <b>Share</b> button and choose <b>Add to Home Screen</b>. Always open the app from that icon.</p>
+  </div>
+
+  <div class="step"><b class="n">5</b>
+    <h2>Connect it</h2>
+    <p>Paste your Web app URL here and tap the button:</p>
+    <input class="t" id="wurl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <a class="btn" href="#" id="goConnect">Open my connect page</a>
+    <p>On the page that opens, <b>press and hold</b> &ldquo;Open Expense Diary in the browser&rdquo; and choose <b>Copy Link</b>. Then open Expense Diary from your Home Screen and tap <b>Paste setup link</b>. That's it.</p>
+    <p class="note">The connect page shows your link only once, so copy it then.</p>
+  </div>
+
+  <div class="step"><b class="n">6</b>
+    <h2>Bank messages</h2>
+    <p>Bank e-mails in your Gmail are picked up by themselves. For a bank SMS, copy it in Messages and paste it on the app's <b>Confirm</b> page. Nothing is added to your diary until you tick it and tap <b>Add to diary</b>.</p>
+  </div>
+</main>
+<script>
+document.getElementById('goConnect').onclick = function (e) {
+  e.preventDefault();
+  var u = document.getElementById('wurl').value.trim().split('?')[0].split('#')[0];
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { alert('Please paste the Web app URL from step 3. It starts with https://script.google.com/ and ends with /exec.'); return; }
+  location.href = u + '?connect';
+};
+</script>
+</body>
+</html>
